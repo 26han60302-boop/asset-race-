@@ -48,10 +48,18 @@ const EVENTS=[
 ];
 let screen='home',role=null,peer=null,hostConn=null,roomCode='',myId=null,state=null,connections=new Map(),nextId=2,selected='ai',side='buy',joinTimeout=null,joinConnected=false;
 const $=id=>document.getElementById(id),money=n=>'₩'+Math.round(n||0).toLocaleString('ko-KR'),esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-function player(id,name){return{id,name,cash:50000,holdings:{},online:true,actions:0};}
-function worth(p){return p.cash+ASSETS.reduce((v,a)=>v+(p.holdings[a.id]||0)*(state.prices[a.id]||a.price),0);}
+function player(id,name){return{id,name,cash:50000,holdings:{},company:null,news:null,newsRound:0,online:true,actions:0};}
+function worth(p){return p.cash+ASSETS.reduce((v,a)=>v+(p.holdings[a.id]||0)*(state.prices[a.id]||a.price),0)+(p.company?.value||0);}
 function percentChange(id){const base=ASSETS.find(a=>a.id===id)?.price||1;return (state.prices[id]/base-1)*100;}
 function pctText(v){return (v>0?"+":"")+v.toFixed(2)+"%";}
+function makeForecast(){
+ const a=ASSETS[Math.floor(Math.random()*ASSETS.length)],up=Math.random()<.56,impact=(.19+Math.random()*.05)*(up?1:-1);
+ const title=up?a.name+" 업계 대형 호재 포착":a.name+" 업계 악재 가능성";
+ const hint=up
+  ?a.name+" 분야에서 대형 계약·수요 증가 조짐이 포착됐습니다. 다음 라운드 가격에 약 "+Math.round(impact*100)+"%p 수준의 강한 상승 압력이 예상됩니다."
+  :a.name+" 분야에서 공급 차질·수요 둔화 조짐이 포착됐습니다. 다음 라운드 가격에 약 "+Math.round(Math.abs(impact)*100)+"%p 수준의 강한 하락 압력이 예상됩니다.";
+ return {asset:a.id,impact,title,hint,direction:up?"상승":"하락"};
+}
 function chartSvg(id){
 const pts=(state.history||[]).map(h=>({r:h.round,p:h.prices[id]})).filter(x=>Number.isFinite(x.p));
 if(pts.length<2)return '<p class="muted">라운드가 진행되면 가격 그래프가 표시됩니다.</p>';
@@ -82,7 +90,7 @@ function game(){
 if(!state||!me()){notify('게임 정보를 받지 못했습니다. 다시 참가해 주세요.');leave();return;}
 if(state.phase==='finished'){let sorted=[...state.players].sort((a,b)=>worth(b)-worth(a));$('app').innerHTML=`<div class="panel"><h1>게임 종료!</h1><h2 class="gold">우승: ${esc(sorted[0].name)}</h2>${sorted.map((p,i)=>`<div class="rank">${i+1}위 ${esc(p.name)} <b>${money(worth(p))}</b></div>`).join('')}${role==='host'?'<button class="btn primary" onclick="reset()">다시 하기</button>':''}<button class="btn" onclick="leave()">나가기</button></div>`;return;}
 const p=me(),a=ASSETS.find(x=>x.id===selected)||ASSETS[0],qty=p.holdings[selected]||0;
-$('app').innerHTML=`<div style="display:flex;justify-content:space-between;gap:8px;align-items:center"><h2>ROUND ${state.round} / ${state.maxRounds}</h2><button class="btn" onclick="leave()">나가기</button></div><div class="turn">현재 차례: <b>${esc(turn()?.name||'')}</b> · ${myTurn()?'내 차례!':'대기 중'} ${myTurn()?`· 남은 행동 ${2-p.actions}회`:''}</div><div class="event"><b>${esc(state.event.title)}</b><br>${esc(state.event.desc)}</div><div class="stats"><div class="stat"><small>보유 현금</small><strong>${money(p.cash)}</strong></div><div class="stat"><small>투자 자산 평가액</small><strong>${money(worth(p)-p.cash)}</strong></div><div class="stat"><small>총자산</small><strong class="gold">${money(worth(p))}</strong></div></div><div class="layout"><section class="panel"><h3>시장 · 자산 13종</h3><div class="market">${ASSETS.map(x=>`<button class="asset ${x.id===selected?'selected':''}" onclick="selectAsset('${x.id}')"><small>${x.symbol}</small><b>${x.name}</b>${money(state.prices[x.id])}<small>${x.desc}</small><small style="display:block;color:${percentChange(x.id)>=0?"#5ce0ae":"#ff7787"};font-weight:800;margin-top:5px">${pctText(percentChange(x.id))} (시작 대비)</small></button>`).join('')}</div></section><aside class="panel"><h3>${a.name}</h3><div class="gold">${money(state.prices[a.id])} / 1개</div><p style="color:${percentChange(a.id)>=0?"#5ce0ae":"#ff7787"};font-weight:850">시작 가격 대비 ${pctText(percentChange(a.id))}</p><div class="tabs"><button class="btn ${side==='buy'?'active':''}" onclick="setSide('buy')">매수</button><button class="btn ${side==='sell'?'active':''}" onclick="setSide('sell')">매도</button></div><div class="field"><label>수량</label><input id="qty" type="number" min="1" max="100" value="1"></div><p class="muted">보유 수량: ${qty}개</p><button class="btn primary full" onclick="trade()" ${myTurn()?'':'disabled'}>${side==='buy'?'매수하기':'매도하기'}</button><button class="btn full" onclick="pass()" ${myTurn()?'':'disabled'}>남은 행동 모두 대기</button><div class="portfolio"><h4>내 보유 자산</h4>${ASSETS.filter(x=>p.holdings[x.id]>0).map(x=>`<div class="holding">${x.name} × ${p.holdings[x.id]} · ${money(p.holdings[x.id]*state.prices[x.id])}</div>`).join('')||'<span class="muted">보유 자산 없음</span>'}</div></aside></div><div class="panel" style="margin-top:14px"><h3>${a.name} 가격 그래프</h3><p class="muted">게임 시작 가격부터 현재까지의 라운드별 변화</p>${chartSvg(a.id)}</div><div class="grid" style="margin-top:14px"><div class="panel"><h3>현재 순위</h3>${[...state.players].sort((x,y)=>worth(y)-worth(x)).map((x,i)=>`<div class="rank">${i+1}위 ${esc(x.name)} <span>${x.actions}/2 행동</span><b>${money(worth(x))}</b></div>`).join('')}</div><div class="panel"><h3>시장 기록</h3><div class="logs">${state.log.slice(0,10).map(x=>`<div class="log">${esc(x)}</div>`).join('')}</div></div></div>`;
+$('app').innerHTML=`<div style="display:flex;justify-content:space-between;gap:8px;align-items:center"><h2>ROUND ${state.round} / ${state.maxRounds}</h2><button class="btn" onclick="leave()">나가기</button></div><div class="turn">현재 차례: <b>${esc(turn()?.name||'')}</b> · ${myTurn()?'내 차례!':'대기 중'} ${myTurn()?`· 남은 행동 ${2-p.actions}회`:''}</div><div class="event"><b>${esc(state.event.title)}</b><br>${esc(state.event.desc)}</div><div class="stats"><div class="stat"><small>보유 현금</small><strong>${money(p.cash)}</strong></div><div class="stat"><small>투자 자산 평가액</small><strong>${money(worth(p)-p.cash)}</strong></div><div class="stat"><small>총자산</small><strong class="gold">${money(worth(p))}</strong></div></div><div class="layout"><section class="panel"><h3>시장 · 자산 13종</h3><div class="market">${ASSETS.map(x=>`<button class="asset ${x.id===selected?'selected':''}" onclick="selectAsset('${x.id}')"><small>${x.symbol}</small><b>${x.name}</b>${money(state.prices[x.id])}<small>${x.desc}</small><small style="display:block;color:${percentChange(x.id)>=0?"#5ce0ae":"#ff7787"};font-weight:800;margin-top:5px">${pctText(percentChange(x.id))} (시작 대비)</small></button>`).join('')}</div></section><aside class="panel"><h3>${a.name}</h3><div class="gold">${money(state.prices[a.id])} / 1개</div><p style="color:${percentChange(a.id)>=0?"#5ce0ae":"#ff7787"};font-weight:850">시작 가격 대비 ${pctText(percentChange(a.id))}</p><div class="tabs"><button class="btn ${side==='buy'?'active':''}" onclick="setSide('buy')">매수</button><button class="btn ${side==='sell'?'active':''}" onclick="setSide('sell')">매도</button></div><div class="field"><label>수량</label><input id="qty" type="number" min="1" max="100" value="1"></div><p class="muted">보유 수량: ${qty}개</p><button class="btn primary full" onclick="trade()" ${myTurn()?'':'disabled'}>${side==='buy'?'매수하기':'매도하기'}</button><button class="btn full" onclick="pass()" ${myTurn()?'':'disabled'}>남은 행동 모두 대기</button><div class="portfolio"><h4>내 보유 자산</h4>${ASSETS.filter(x=>p.holdings[x.id]>0).map(x=>`<div class="holding">${x.name} × ${p.holdings[x.id]} · ${money(p.holdings[x.id]*state.prices[x.id])}</div>`).join('')||'<span class="muted">보유 자산 없음</span>'}</div></aside></div><div class="grid" style="margin-top:14px"><div class="panel"><h3>내 회사 설립</h3>${p.company?`<div class="holding"><b>${esc(p.company.name)}</b><br>분야: ${esc(ASSETS.find(z=>z.id===p.company.sector)?.name||p.company.sector)}<br>기업 가치: ${money(p.company.value)}<br><span class="muted">라운드 종료 때 배당금을 받고 분야의 가격 변화에 따라 기업 가치도 변합니다.</span></div>`:`<p class="muted">회사 설립 비용 ${money(18000)} · 회사는 라운드마다 배당금을 지급합니다. 분야의 가격 흐름에 따라 기업 가치도 변합니다.</p><div class="field"><label>회사 이름</label><input id="companyName" maxlength="16" placeholder="나의 미래 기업"></div><div class="field"><label>사업 분야</label><select id="companySector">${ASSETS.map(z=>`<option value="${z.id}">${z.name}</option>`).join("")}</select></div><button class="btn primary full" onclick="createCompany()" ${myTurn()&&p.cash>=18000?"":"disabled"}>회사 설립 · ${money(18000)} (행동 1회)</button>`}</div><div class="panel"><h3>유료 경제 뉴스</h3>${p.newsRound===state.round&&p.news?`<div class="holding"><b>${esc(p.news.title)}</b><p>${esc(p.news.hint)}</p><span class="gold">힌트 대상: ${esc(ASSETS.find(z=>z.id===p.news.asset)?.name||"시장")}</span></div>`:`<p class="muted">뉴스 비용 ${money(3000)} · 라운드마다 1회 구매 가능. 다음 라운드에 큰 영향을 줄 시장 정보를 알려줍니다.</p><button class="btn primary full" onclick="buyNews()" ${myTurn()&&p.newsRound!==state.round&&p.cash>=3000?"":"disabled"}>속보 읽기 · ${money(3000)} (행동 1회)</button>`}</div></div><div class="panel" style="margin-top:14px"><h3>${a.name} 가격 그래프</h3><p class="muted">게임 시작 가격부터 현재까지의 라운드별 변화</p>${chartSvg(a.id)}</div><div class="grid" style="margin-top:14px"><div class="panel"><h3>현재 순위</h3>${[...state.players].sort((x,y)=>worth(y)-worth(x)).map((x,i)=>`<div class="rank">${i+1}위 ${esc(x.name)} <span>${x.actions}/2 행동</span><b>${money(worth(x))}</b></div>`).join('')}</div><div class="panel"><h3>시장 기록</h3><div class="logs">${state.log.slice(0,10).map(x=>`<div class="log">${esc(x)}</div>`).join('')}</div></div></div>`;
 }
 function createRoom(){
 if(typeof Peer==='undefined'){notify('PeerJS를 불러오지 못했습니다. 인터넷 연결을 확인해 주세요.');return;}
@@ -118,14 +126,38 @@ else if(m.type==='snapshot'){if(!state)return;state=m.state;screen=state.phase==
 else if(m.type==='reject'){clearJoinTimeout();notify('참가할 수 없는 방입니다. 방이 이미 시작됐거나 인원이 가득 찼습니다.');leave();}
 }
 function broadcast(){if(role==='host')for(const c of connections.values())if(c.open)c.send({type:'snapshot',state});}
-function start(){if(role!=='host'||state.players.filter(p=>p.online).length<2)return;state.maxRounds=Number($('rounds').value);state.phase='playing';state.round=1;state.history=[{round:1,prices:{...state.prices}}];state.players.forEach(p=>p.actions=p.online?0:2);state.currentTurn=state.players.findIndex(p=>p.online);state.event={title:'첫 라운드 시작',desc:'모든 플레이어에게 가상 자금 ₩50,000이 지급되었습니다.'};state.log.unshift('게임 시작!');screen='game';broadcast();render();}
+function start(){if(role!=='host'||state.players.filter(p=>p.online).length<2)return;state.maxRounds=Number($('rounds').value);state.phase='playing';state.round=1;state.history=[{round:1,prices:{...state.prices}}];state.forecast=makeForecast();state.players.forEach(p=>{p.actions=p.online?0:2;p.news=null;p.newsRound=0;});state.currentTurn=state.players.findIndex(p=>p.online);state.event={title:'첫 라운드 시작',desc:'모든 플레이어에게 가상 자금 ₩50,000이 지급되었습니다.'};state.log.unshift('게임 시작!');screen='game';broadcast();render();}
 function selectAsset(id){selected=id;render();}function setSide(s){side=s;render();}
+function createCompany(){
+ const name=(document.getElementById("companyName")?.value||"").trim().slice(0,16);
+ const sector=document.getElementById("companySector")?.value||"ai";
+ sendAction({kind:"company",name,sector});
+}
+function buyNews(){sendAction({kind:"news"});}
 function trade(){let q=Math.max(1,Math.min(100,Math.floor(Number($('qty').value)||1)));sendAction({kind:'trade',side,asset:selected,qty:q});}
 function pass(){sendAction({kind:'pass'});}
 function sendAction(a){if(!myTurn())return;if(role==='host')act(myId,a);else if(hostConn?.open)hostConn.send({type:'action',action:a});}
 function act(id,a){
 if(role!=='host'||state.phase!=='playing'||turn()?.id!==id)return;let p=state.players.find(x=>x.id===id);if(!p||!p.online||p.actions>=2)return;
 if(a.kind==='pass'){p.actions=2;state.log.unshift(p.name+' 남은 행동을 대기했습니다.');advance();return;}
+if(a.kind==='company'){
+ if(p.company){if(id===myId)notify('이미 회사를 설립했습니다.');return;}
+ const cost=18000,sector=ASSETS.find(x=>x.id===a.sector);
+ if(p.cash<cost||!sector){if(id===myId)notify('회사 설립 비용이 부족하거나 사업 분야가 잘못됐습니다.');return;}
+ const companyName=String(a.name||'').trim().slice(0,16)||p.name+' 기업';
+ p.cash-=cost;p.company={name:companyName,sector:sector.id,value:cost};
+ state.log.unshift(p.name+'이(가) '+companyName+' 설립 · '+sector.name+' 분야');
+ p.actions++;if(p.actions>=2)advance();else{broadcast();render();}return;
+}
+if(a.kind==='news'){
+ if(p.newsRound===state.round){if(id===myId)notify('이번 라운드 뉴스는 이미 구매했습니다.');return;}
+ if(p.cash<3000){if(id===myId)notify('뉴스를 구매할 현금이 부족합니다.');return;}
+ if(!state.forecast)state.forecast=makeForecast();
+ p.cash-=3000;p.newsRound=state.round;
+ p.news={title:state.forecast.title,hint:state.forecast.hint,asset:state.forecast.asset,direction:state.forecast.direction};
+ state.log.unshift(p.name+'이(가) 유료 경제 뉴스를 구독했습니다.');
+ p.actions++;if(p.actions>=2)advance();else{broadcast();render();}return;
+}
 let asset=ASSETS.find(x=>x.id===a.asset);if(!asset)return;let price=state.prices[asset.id],q=Math.max(1,Math.min(100,Math.floor(Number(a.qty)||1)));
 if(a.side==='buy'){q=Math.min(q,Math.floor(p.cash/price));if(q<1){if(id===myId)notify('현금이 부족합니다.');return;}p.cash-=q*price;p.holdings[asset.id]=(p.holdings[asset.id]||0)+q;state.log.unshift(p.name+' '+asset.name+' '+q+'개 매수');}
 else{q=Math.min(q,p.holdings[asset.id]||0);if(q<1){if(id===myId)notify('매도할 자산이 없습니다.');return;}p.cash+=q*price;p.holdings[asset.id]-=q;state.log.unshift(p.name+' '+asset.name+' '+q+'개 매도');}
@@ -138,11 +170,12 @@ broadcast();render();
 }
 function finishRound(){
 if(state.round>=state.maxRounds){state.phase='finished';broadcast();render();return;}
-let ev=EVENTS[Math.floor(Math.random()*EVENTS.length)];state.event={title:ev.title,desc:ev.desc};
-for(let a of ASSETS){let change=(Math.random()-.5)*a.vol+(ev.e?.[a.id]||0)+(ev.all||0);change=Math.max(-.24,Math.min(.24,change));state.prices[a.id]=Math.max(100,Math.round(state.prices[a.id]*(1+change)));}
-state.round++;state.history=state.history||[];state.history.push({round:state.round,prices:{...state.prices}});state.players.forEach(p=>p.actions=p.online?0:2);state.currentTurn=state.players.findIndex(p=>p.online);state.log.unshift('라운드 종료 · '+ev.title);broadcast();render();
+let ev=EVENTS[Math.floor(Math.random()*EVENTS.length)],forecast=state.forecast||makeForecast(),oldPrices={...state.prices};state.event={title:ev.title,desc:ev.desc};
+for(let a of ASSETS){let trend=forecast.asset===a.id?forecast.impact:0;let change=(Math.random()-.5)*a.vol+(ev.e?.[a.id]||0)+(ev.all||0)+trend;change=Math.max(-.24,Math.min(.24,change));state.prices[a.id]=Math.max(100,Math.round(state.prices[a.id]*(1+change)));}
+for(const p of state.players){if(p.company){const sector=p.company.sector,sectorChange=state.prices[sector]/oldPrices[sector]-1;p.company.value=Math.max(5000,Math.round(p.company.value*(1+Math.max(-.2,Math.min(.2,sectorChange*.75)))));const dividend=Math.max(400,Math.min(3200,Math.round(1500+sectorChange*5500)));p.cash+=dividend;state.log.unshift(p.company.name+' 배당금 +'+money(dividend));}p.news=null;p.newsRound=0;}
+state.round++;state.forecast=makeForecast();state.history=state.history||[];state.history.push({round:state.round,prices:{...state.prices}});state.players.forEach(p=>p.actions=p.online?0:2);state.currentTurn=state.players.findIndex(p=>p.online);state.log.unshift('라운드 종료 · '+ev.title);broadcast();render();
 }
-function reset(){if(role!=='host')return;state.phase='lobby';state.round=1;state.players=state.players.filter(p=>p.online).map(p=>player(p.id,p.name));state.prices=Object.fromEntries(ASSETS.map(a=>[a.id,a.price]));state.history=[{round:1,prices:{...state.prices}}];state.log.unshift('새 게임 준비');screen='lobby';broadcast();render();}
+function reset(){if(role!=='host')return;state.phase='lobby';state.round=1;state.players=state.players.filter(p=>p.online).map(p=>player(p.id,p.name));state.prices=Object.fromEntries(ASSETS.map(a=>[a.id,a.price]));state.history=[{round:1,prices:{...state.prices}}];state.forecast=null;state.log.unshift('새 게임 준비');screen='lobby';broadcast();render();}
 function copyCode(){if(navigator.clipboard?.writeText){navigator.clipboard.writeText(roomCode).then(()=>notify('방 코드를 복사했습니다.')).catch(()=>notify('방 코드: '+roomCode));}else notify('방 코드: '+roomCode);}
 function leave(){clearJoinTimeout();try{peer?.destroy();}catch(e){}peer=null;hostConn=null;connections.clear();role=null;state=null;myId=null;roomCode='';joinConnected=false;screen='home';render();}
 render();
