@@ -40,6 +40,14 @@ const ASSETS=[
 {id:'water',name:'수자원',symbol:'BLUE-WAVE',price:900,vol:.08,desc:'물 관리와 정수 기술'},
 {id:'media',name:'미디어 콘텐츠',symbol:'MEDIA+',price:1050,vol:.14,desc:'영상·음악 콘텐츠 인기'}
 ];
+const AUGMENTS=[
+{id:'scanner',name:'시장 스캐너',desc:'비용 없이 다음 시장 변동 예측 뉴스를 확인한다.',button:'무료 예측 확인'},
+{id:'coupon',name:'매수 할인 쿠폰',desc:'다음 한 번의 매수에 15% 할인을 적용한다.',button:'할인 쿠폰 활성화'},
+{id:'shield',name:'가격 방패',desc:'선택한 자산을 3번의 가격 변동 동안 보호한다. 하락하면 보상금을 받는다.',button:'선택 자산 보호'},
+{id:'dividend',name:'배당 증폭기',desc:'다음 회사 배당 3회에 60% 추가 배당을 받는다.',button:'배당 증폭 활성화'},
+{id:'lucky',name:'럭키 드론',desc:'위험 없이 가상 보급금 1,500~4,000원을 받는다.',button:'보급금 수령'},
+{id:'manipulate',name:'주가 조작',desc:'선택한 종목의 가격을 다음 2번의 갱신 동안 방향별로 2%씩 밀어본다. 모두에게 공개된다.',button:'선택 종목 조작'}
+];
 const EVENTS=[
 {title:'AI 산업 투자 확대',desc:'AI 데이터센터 수요가 늘었습니다. AI 반도체와 로봇 산업에 긍정적인 영향을 줍니다.',e:{ai:.13,robot:.04}},
 {title:'바이오 연구 성과',desc:'가상 연구 기업의 성과가 알려졌습니다. 바이오 연구 분야가 주목받습니다.',e:{bio:.17}},
@@ -71,7 +79,7 @@ const EVENTS=[
 let screen='home',role=null,peer=null,hostConn=null,roomCode='',myId=null,state=null,connections=new Map(),nextId=2,selected='ai',side='buy',joinTimeout=null,joinConnected=false,marketSearch='',marketSort='default',marketTimer=null;
 const $=id=>document.getElementById(id),money=n=>'₩'+Math.round(n||0).toLocaleString('ko-KR'),esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 function cleanName(value,fallback){const name=Array.from(String(value??'').trim()).slice(0,100).join('');return name||fallback;}
-function player(id,name){return{id,name:cleanName(name,'참가자'),cash:50000,holdings:{},company:null,loan:0,news:null,newsRound:0,newsAt:0,luckAt:0,jobAt:0,jobTotal:0,online:true,surrendered:false,actions:0};}
+function player(id,name){return{id,name:cleanName(name,'참가자'),cash:50000,holdings:{},company:null,loan:0,news:null,newsRound:0,newsAt:0,luckAt:0,jobAt:0,jobTotal:0,augment:null,augmentReadyAt:0,augmentDiscount:false,augmentDiscountUntil:0,augmentShield:null,dividendBoost:0,marketManipulation:null,online:true,surrendered:false,actions:0};}
 function worth(p){return p.cash+ASSETS.reduce((v,a)=>v+(p.holdings[a.id]||0)*(state.prices[a.id]||a.price),0)+(p.company?.value||0)-(p.loan||0);}
 function percentChange(id){const base=ASSETS.find(a=>a.id===id)?.price||1;return (state.prices[id]/base-1)*100;}
 function pctText(v){return (v>0?"+":"")+v.toFixed(2)+"%";}
@@ -84,11 +92,22 @@ function makeForecast(){
  return {asset:a.id,impact,title,hint,direction:up?"상승":"하락"};
 }
 function chartSvg(id){
-const pts=(state.history||[]).map(h=>({r:h.round,p:h.prices[id]})).filter(x=>Number.isFinite(x.p));
-if(pts.length<2)return '<p class="muted">시장이 움직이면 가격 그래프가 표시됩니다.</p>';
-const W=640,H=180,L=48,R=12,T=12,B=25,lo=Math.min(...pts.map(x=>x.p)),hi=Math.max(...pts.map(x=>x.p)),span=Math.max(1,hi-lo);
-const xy=pts.map((x,i)=>[L+i*(W-L-R)/Math.max(1,pts.length-1),T+(hi-x.p)/span*(H-T-B)]);
-return '<svg viewBox="0 0 '+W+' '+H+'" style="width:100%;height:auto"><line x1="'+L+'" y1="'+T+'" x2="'+L+'" y2="'+(H-B)+'" stroke="#52647a"/><line x1="'+L+'" y1="'+(H-B)+'" x2="'+(W-R)+'" y2="'+(H-B)+'" stroke="#52647a"/><polyline points="'+xy.map(p=>p.join(",")).join(" ")+'" fill="none" stroke="#f4c66a" stroke-width="3" stroke-linejoin="round"/>'+xy.map((p,i)=>'<circle cx="'+p[0]+'" cy="'+p[1]+'" r="4" fill="#5ce0ae"><title>#'+pts[i].r+': '+money(pts[i].p)+'</title></circle>').join("")+'<text x="3" y="18" fill="#9aacc2" font-size="11">'+money(hi)+'</text><text x="3" y="'+(H-B)+'" fill="#9aacc2" font-size="11">'+money(lo)+'</text><text x="'+L+'" y="'+(H-5)+'" fill="#9aacc2" font-size="11">#'+pts[0].r+'</text><text x="'+(W-R)+'" y="'+(H-5)+'" text-anchor="end" fill="#9aacc2" font-size="11">#'+pts[pts.length-1].r+'</text></svg>';
+const pts=(state.history||[]).map(h=>({t:h.round,p:h.prices[id]})).filter(x=>Number.isFinite(x.p)).slice(-90);
+if(pts.length<2)return '<p class="muted">시장이 움직이면 실시간 가격 그래프가 표시됩니다.</p>';
+const W=720,H=250,L=76,R=18,T=18,B=34,base=ASSETS.find(a=>a.id===id)?.price||pts[0].p;
+const values=pts.map(x=>x.p),rawLo=Math.min(...values),rawHi=Math.max(...values),pad=Math.max((rawHi-rawLo)*.16,base*.012,10);
+const lo=Math.max(0,Math.min(rawLo,base)-pad),hi=Math.max(rawHi,base)+pad,span=Math.max(1,hi-lo);
+const x=i=>L+i*(W-L-R)/Math.max(1,pts.length-1),y=v=>T+(hi-v)/span*(H-T-B);
+const coords=pts.map((p,i)=>[x(i),y(p.p)]),line=coords.map(p=>p.join(',')).join(' ');
+const area='M'+coords[0][0]+','+(H-B)+' L'+coords.map(p=>p.join(',')).join(' L')+' L'+coords[coords.length-1][0]+','+(H-B)+' Z';
+const averages=pts.map((p,i)=>{const from=Math.max(0,i-5),slice=pts.slice(from,i+1);return slice.reduce((s,v)=>s+v.p,0)/slice.length;});
+const avgLine=averages.map((v,i)=>x(i)+','+y(v)).join(' ');
+const rising=pts[pts.length-1].p>=pts[0].p,lineColor=rising?'#5ce0ae':'#ff7787';
+const grid=[0,1,2,3].map(i=>{const val=hi-span*i/3,yy=y(val);return '<line x1="'+L+'" y1="'+yy+'" x2="'+(W-R)+'" y2="'+yy+'" stroke="#34475e" stroke-dasharray="3 5"/><text x="'+(L-9)+'" y="'+(yy+4)+'" text-anchor="end" fill="#9aacc2" font-size="11">'+money(val)+'</text>';}).join('');
+const baseLine=base>=lo&&base<=hi?'<line x1="'+L+'" y1="'+y(base)+'" x2="'+(W-R)+'" y2="'+y(base)+'" stroke="#f4c66a" stroke-dasharray="6 5" opacity=".8"/><text x="'+(W-R-2)+'" y="'+(y(base)-5)+'" text-anchor="end" fill="#f4c66a" font-size="10">시작가</text>':'';
+const totalSeconds=Math.max(0,(pts.length-1)*10),ago=totalSeconds>=60?Math.round(totalSeconds/60)+'분 전':totalSeconds+'초 전',midAgo=Math.round(totalSeconds/2),midLabel=midAgo>=60?Math.round(midAgo/60)+'분 전':midAgo+'초 전';
+const change=(pts[pts.length-1].p/pts[0].p-1)*100,latest=pts[pts.length-1].p;
+return '<div style="display:flex;justify-content:space-between;align-items:flex-end;gap:8px;margin-bottom:8px"><div><div style="font-size:22px;font-weight:900">'+money(latest)+'</div><small style="color:'+lineColor+';font-weight:800">'+pctText(change)+' · 표시 구간</small></div><small class="muted">10초 간격 · 최근 '+pts.length+'개 기록</small></div><svg viewBox="0 0 '+W+' '+H+'" style="width:100%;height:auto;display:block" role="img" aria-label="실시간 가격 그래프">'+grid+baseLine+'<defs><linearGradient id="chartAreaFill" x1="0" x2="0" y1="0" y2="1"><stop offset="0%" stop-color="'+lineColor+'" stop-opacity=".28"/><stop offset="100%" stop-color="'+lineColor+'" stop-opacity=".015"/></linearGradient></defs><path d="'+area+'" fill="url(#chartAreaFill)"/><polyline points="'+avgLine+'" fill="none" stroke="#a7b9d0" stroke-width="1.7" stroke-dasharray="5 4" opacity=".85"/><polyline points="'+line+'" fill="none" stroke="'+lineColor+'" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/><circle cx="'+coords[coords.length-1][0]+'" cy="'+coords[coords.length-1][1]+'" r="5" fill="'+lineColor+'" stroke="#0d1929" stroke-width="2"/><text x="'+L+'" y="'+(H-9)+'" fill="#9aacc2" font-size="11">'+ago+'</text><text x="'+((L+W-R)/2)+'" y="'+(H-9)+'" text-anchor="middle" fill="#9aacc2" font-size="11">'+midLabel+'</text><text x="'+(W-R)+'" y="'+(H-9)+'" text-anchor="end" fill="#9aacc2" font-size="11">현재</text></svg><div style="display:flex;gap:14px;flex-wrap:wrap;margin-top:7px;font-size:11px;color:#9aacc2"><span><i style="display:inline-block;width:16px;border-top:3px solid '+lineColor+';vertical-align:middle;margin-right:5px"></i>가격</span><span><i style="display:inline-block;width:16px;border-top:2px dashed #a7b9d0;vertical-align:middle;margin-right:5px"></i>6개 이동평균</span><span><i style="display:inline-block;width:16px;border-top:2px dashed #f4c66a;vertical-align:middle;margin-right:5px"></i>시작 가격</span></div>';
 }
 function me(){return state?.players.find(p=>p.id===myId)}
 function turn(){return state?.players[state.currentTurn]}
