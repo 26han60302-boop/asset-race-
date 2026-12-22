@@ -41,18 +41,32 @@ const ASSETS=[
 {id:'media',name:'미디어 콘텐츠',symbol:'MEDIA+',price:1050,vol:.14,desc:'영상·음악 콘텐츠 인기'}
 ];
 const EVENTS=[
-{title:'AI 산업 투자 확대',desc:'AI 데이터센터 수요가 늘었습니다.',e:{ai:.13,robot:.04}},
-{title:'바이오 연구 성과',desc:'가상 연구 기업의 성과가 알려졌습니다.',e:{bio:.17}},
-{title:'친환경 정책 발표',desc:'친환경 에너지 지원이 확대됩니다.',e:{green:.14,ev:.04}},
-{title:'도시 개발 계획',desc:'새로운 기반 시설 계획이 발표됐습니다.',e:{realty:.12,water:.03}},
+{title:'AI 산업 투자 확대',desc:'AI 데이터센터 수요가 늘었습니다. AI 반도체와 로봇 산업에 긍정적인 영향을 줍니다.',e:{ai:.13,robot:.04}},
+{title:'바이오 연구 성과',desc:'가상 연구 기업의 성과가 알려졌습니다. 바이오 연구 분야가 주목받습니다.',e:{bio:.17}},
+{title:'친환경 정책 발표',desc:'친환경 에너지 지원이 확대됩니다. 친환경 에너지와 전기차 산업에 호재입니다.',e:{green:.14,ev:.04}},
+{title:'도시 개발 계획',desc:'새로운 기반 시설 계획이 발표됐습니다. 부동산과 수자원 분야에 기대가 커집니다.',e:{realty:.12,water:.03}},
 {title:'안전자산 선호',desc:'시장 불확실성으로 안전자산 관심이 커졌습니다.',e:{gold:.12,bond:.04,ai:-.03}},
-{title:'게임 대작 출시',desc:'기대작 출시 소식에 게임 산업이 주목받습니다.',e:{game:.16,media:.04}},
-{title:'우주 탐사 성공',desc:'가상 우주 탐사 프로젝트가 성공했습니다.',e:{space:.18}},
-{title:'전기차 판매 증가',desc:'전기차 수요가 늘어났습니다.',e:{ev:.14,green:.03}},
+{title:'게임 대작 출시',desc:'기대작 출시 소식에 게임 산업과 콘텐츠 분야가 주목받습니다.',e:{game:.16,media:.04}},
+{title:'우주 탐사 성공',desc:'가상 우주 탐사 프로젝트가 성공했습니다. 우주 항공 분야에 호재입니다.',e:{space:.18}},
+{title:'전기차 판매 증가',desc:'전기차 수요가 늘어났습니다. 친환경 에너지 분야에도 기대가 번집니다.',e:{ev:.14,green:.03}},
 {title:'식품 공급 안정',desc:'식품 유통이 안정되며 관련 산업이 움직입니다.',e:{food:.07}},
-{title:'시장 조정',desc:'투자자들의 차익 실현으로 시장이 조정됩니다.',all:-.055},
-{title:'경기 회복 신호',desc:'소비와 생산 지표가 개선됐습니다.',all:.045},
-{title:'조용한 시장',desc:'뚜렷한 재료 없이 작은 폭으로 움직입니다.',all:0}
+{title:'시장 조정',desc:'투자자들의 차익 실현으로 시장 전반에 하락 압력이 생겼습니다.',all:-.055},
+{title:'경기 회복 신호',desc:'소비와 생산 지표가 개선되며 여러 산업에 활기가 돕니다.',all:.045},
+{title:'조용한 시장',desc:'뚜렷한 재료 없이 평소 수준의 변동을 보입니다.',all:0},
+{title:'반도체 공급 계약',desc:'AI 반도체 기업이 대형 공급 계약을 체결했다는 소식입니다.',e:{ai:.16,robot:.025}},
+{title:'임상 시험 기대감',desc:'바이오 분야의 연구 결과 발표를 앞두고 기대감이 높아졌습니다.',e:{bio:.12}},
+{title:'연구 결과 실망',desc:'바이오 연구 결과가 기대에 미치지 못해 관련 분야가 약세입니다.',e:{bio:-.15}},
+{title:'금리 인하 기대',desc:'자금 조달 부담이 줄어들 것이라는 기대가 커졌습니다.',e:{realty:.08,ev:.06,space:.035,bond:-.025}},
+{title:'물가 상승 우려',desc:'생활 물가 부담이 커지며 시장 전반에 경계심이 생겼습니다.',all:-.035,e:{food:.025,gold:.035}},
+{title:'콘텐츠 흥행',desc:'새로운 콘텐츠가 큰 인기를 얻으며 미디어와 게임 산업이 주목받습니다.',e:{media:.14,game:.08}},
+{title:'물 관리 투자 확대',desc:'가뭄 대응과 정수 시설 투자가 확대됩니다.',e:{water:.15,green:.025}},
+{title:'물류 비용 상승',desc:'운송 비용이 올라 식품과 부동산 관련 기업에 부담이 생겼습니다.',e:{food:-.07,realty:-.035}},
+{title:'우주 산업 예산 확대',desc:'우주 탐사와 항공 기술 지원 계획이 발표됐습니다.',e:{space:.15,robot:.025}},
+{title:'전기차 가격 경쟁',desc:'전기차 시장의 경쟁이 심해져 수익성 우려가 커졌습니다.',e:{ev:-.09,green:-.02}},
+{title:'세계 경기 둔화',desc:'여러 지역의 소비와 생산이 둔화되며 시장이 약세를 보입니다.',all:-.075},
+{title:'세계 경기 호황',desc:'소비와 투자가 활발해지며 대부분의 산업에 긍정적인 분위기가 퍼집니다.',all:.065},
+{title:'금융시장 안정',desc:'불확실성이 줄어들며 안정적인 자산에 대한 관심이 이어집니다.',e:{bond:.055,gold:.025}},
+{title:'미디어 플랫폼 성장',desc:'새로운 플랫폼 이용자가 늘며 콘텐츠 시장이 성장하고 있습니다.',e:{media:.12,game:.035}}
 ];
 let screen='home',role=null,peer=null,hostConn=null,roomCode='',myId=null,state=null,connections=new Map(),nextId=2,selected='ai',side='buy',joinTimeout=null,joinConnected=false,marketSearch='',marketSort='default';
 const $=id=>document.getElementById(id),money=n=>'₩'+Math.round(n||0).toLocaleString('ko-KR'),esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
@@ -91,10 +105,10 @@ else if(screen==='updates')updates();
 function showUpdates(){screen='updates';render();}
 function backHome(){screen='home';render();}
 function updates(){
-$('app').innerHTML='<div class="panel"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><div><div class="gold">CHANGELOG</div><h1 style="margin:5px 0">업데이트 로그</h1><p class="muted">ASSET RACE의 새 기능과 개선 사항이야.</p></div><button class="btn" onclick="backHome()">홈으로</button></div><div class="update-list"><div class="update-item"><div class="version">v1.5.0 · 편의성 업데이트</div><h3>시장 이용이 더 편리해졌어</h3><ul><li>자산 이름과 종목 코드로 시장 검색</li><li>상승률·하락률·가격순 정렬</li><li>1개·5개·10개·최대 수량 빠른 선택</li><li>보유 자산을 눌러 바로 거래</li><li>라운드 진행도와 남은 행동 수 표시</li></ul></div><div class="update-item"><div class="version">v1.4.0 · 회사와 뉴스</div><h3>나만의 기업을 운영하자</h3><ul><li>회사 설립과 기업 가치, 배당 시스템</li><li>유료 경제 뉴스와 다음 라운드 시장 힌트</li></ul></div><div class="update-item"><div class="version">v1.3.0 · 시장 분석</div><h3>가격 변화를 한눈에</h3><ul><li>자산별 시작 가격 대비 등락률</li><li>라운드별 가격 그래프</li></ul></div><div class="update-item"><div class="version">v1.2.0 · 멀티플레이 안정화</div><h3>방 연결 개선</h3><ul><li>연결 대기 화면과 시간 제한</li><li>연결 실패 및 참가 불가 안내 개선</li></ul></div></div><button class="btn primary full" style="margin-top:14px" onclick="backHome()">게임으로 돌아가기</button></div>';
+$('app').innerHTML='<div class="panel"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><div><div class="gold">CHANGELOG</div><h1 style="margin:5px 0">업데이트 로그</h1><p class="muted">ASSET RACE의 새 기능과 개선 사항이야.</p></div><button class="btn" onclick="backHome()">홈으로</button></div><div class="update-list"><div class="update-item"><div class="version">v1.6.0 · 편의성 업데이트</div><h3>랜덤 경제 이벤트 25종으로 확장</h3><ul><li>산업별 호재와 악재 이벤트 추가</li><li>경기 호황·둔화 등 시장 전체 이벤트 추가</li><li>이벤트 설명 구체화</li><li>자산 이름과 종목 코드로 시장 검색</li><li>상승률·하락률·가격순 정렬</li><li>1개·5개·10개·최대 수량 빠른 선택</li><li>보유 자산을 눌러 바로 거래</li><li>라운드 진행도와 남은 행동 수 표시</li></ul></div><div class="update-item"><div class="version">v1.4.0 · 회사와 뉴스</div><h3>나만의 기업을 운영하자</h3><ul><li>회사 설립과 기업 가치, 배당 시스템</li><li>유료 경제 뉴스와 다음 라운드 시장 힌트</li></ul></div><div class="update-item"><div class="version">v1.3.0 · 시장 분석</div><h3>가격 변화를 한눈에</h3><ul><li>자산별 시작 가격 대비 등락률</li><li>라운드별 가격 그래프</li></ul></div><div class="update-item"><div class="version">v1.2.0 · 멀티플레이 안정화</div><h3>방 연결 개선</h3><ul><li>연결 대기 화면과 시간 제한</li><li>연결 실패 및 참가 불가 안내 개선</li></ul></div></div><button class="btn primary full" style="margin-top:14px" onclick="backHome()">게임으로 돌아가기</button></div>';
 }
 function home(){
-$('app').innerHTML=`<section class="hero"><div class="panel"><div class="gold">MULTIPLAYER MARKET GAME</div><h1>투자 전략으로<br>최고의 자산가가 되어라.</h1><p class="muted">친구들과 같은 가상 시장에서 경쟁하세요. 총 13개 자산에 투자하고, 매 라운드 최대 2번 행동할 수 있습니다.</p></div><div class="panel"><h3>게임 규칙</h3><p>① 방장이 방을 만들고 코드를 공유합니다.</p><p>② 플레이어마다 라운드당 매수·매도 2회까지 가능합니다.</p><p>③ 총 8라운드 후 총자산이 가장 많은 사람이 우승합니다.</p><p class="muted">시작 자금: ₩50,000</p></div></section><div class="update-banner"><div><b>업데이트 로그 · v1.5.0</b><div class="muted" style="font-size:12px;margin-top:3px">시장 검색, 빠른 거래, 라운드 진행도 기능 추가</div></div><button class="btn primary" onclick="showUpdates()">변경 사항 보기</button></div><section class="grid"><div class="panel"><h3>새 방 만들기</h3><div class="field"><label>닉네임</label><input id="nickname" maxlength="10" placeholder="투자왕"></div><button class="btn primary full" onclick="createRoom()">방 만들기</button></div><div class="panel"><h3>친구 방 참가</h3><div class="field"><label>닉네임</label><input id="joinname" maxlength="10" placeholder="주식초보"></div><div class="field"><label>방 코드</label><input id="joincode" maxlength="7" placeholder="7자리 코드" style="text-transform:uppercase"></div><button class="btn full" onclick="joinRoom()">방 참가</button></div></section>`;
+$('app').innerHTML=`<section class="hero"><div class="panel"><div class="gold">MULTIPLAYER MARKET GAME</div><h1>투자 전략으로<br>최고의 자산가가 되어라.</h1><p class="muted">친구들과 같은 가상 시장에서 경쟁하세요. 총 13개 자산에 투자하고, 매 라운드 최대 2번 행동할 수 있습니다.</p></div><div class="panel"><h3>게임 규칙</h3><p>① 방장이 방을 만들고 코드를 공유합니다.</p><p>② 플레이어마다 라운드당 매수·매도 2회까지 가능합니다.</p><p>③ 총 8라운드 후 총자산이 가장 많은 사람이 우승합니다.</p><p class="muted">시작 자금: ₩50,000</p></div></section><div class="update-banner"><div><b>업데이트 로그 · v1.6.0</b><div class="muted" style="font-size:12px;margin-top:3px">랜덤 경제 이벤트 25종 추가 및 시장 다양성 강화</div></div><button class="btn primary" onclick="showUpdates()">변경 사항 보기</button></div><section class="grid"><div class="panel"><h3>새 방 만들기</h3><div class="field"><label>닉네임</label><input id="nickname" maxlength="10" placeholder="투자왕"></div><button class="btn primary full" onclick="createRoom()">방 만들기</button></div><div class="panel"><h3>친구 방 참가</h3><div class="field"><label>닉네임</label><input id="joinname" maxlength="10" placeholder="주식초보"></div><div class="field"><label>방 코드</label><input id="joincode" maxlength="7" placeholder="7자리 코드" style="text-transform:uppercase"></div><button class="btn full" onclick="joinRoom()">방 참가</button></div></section>`;
 }
 function lobby(){
 if(!state){screen='connecting';render();return;}
