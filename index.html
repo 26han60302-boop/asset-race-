@@ -148,7 +148,7 @@ const newsWait=Math.max(0,30000-(Date.now()-(p.newsAt||0)));
 const augment=AUGMENTS.find(x=>x.id===p.augment);
 const augmentWait=Math.max(0,90000-(Date.now()-(p.augmentReadyAt||0)));
 const signalActive=!!p.augmentSignal&&Date.now()<p.augmentSignal.until;
-const augmentPanel=state.augmentMode?'<div class="panel" style="margin-top:14px;border-color:#7d69b5"><h3>증강 능력 · '+esc(augment?.name||'미선택')+'</h3><p class="muted">'+esc(augment?.desc||'증강 능력이 없습니다.')+'</p>'+(p.augment==='scanner'?'<p class="gold">분석 대상: '+esc(a.name)+(signalActive?' · 거래 보너스 대기':'')+'</p>':'')+(p.augment==='coupon'&&p.augmentDiscountCount>0?'<p class="gold">남은 할인 거래 '+p.augmentDiscountCount+'회</p>':'')+(p.augment==='shield'&&p.augmentShield?'<p class="gold">보험 적용: '+esc(ASSETS.find(x=>x.id===p.augmentShield.asset)?.name||'자산')+' · 남은 갱신 '+p.augmentShield.ticks+'회 · 보상 한도 '+money(p.augmentShield.cap)+'</p>':'')+(p.augment==='dividend'&&p.dividendBoost>0?'<p class="gold">CEO 보너스 배당 '+p.dividendBoost+'회 남음</p>':'')+(p.augment==='manipulate'?'<div class="field"><label>조작 방향</label><select id="augmentDirection"><option value="up">가격 끌어올리기</option><option value="down">가격 끌어내리기</option></select><small class="muted">현재 선택 종목: '+esc(a.name)+'</small></div>':'')+'<button class="btn primary full" onclick="activateAugment()" '+(myTurn()&&augment&&!augmentWait?'':'disabled')+'>'+(augmentWait?'재사용까지 '+Math.ceil(augmentWait/1000)+'초':esc(augment?.button||'증강 사용'))+'</button><small class="muted">증강 재사용 대기시간: 90초</small></div>':'<div class="panel" style="margin-top:14px"><h3>증강 모드 OFF</h3></div>';
+const augmentPanel=state.augmentMode?'<div class="panel" style="margin-top:14px;border-color:#7d69b5"><h3>증강 능력 · '+esc(augment?.name||'미선택')+'</h3><p class="muted">'+esc(augment?.desc||'증강 능력이 없습니다.')+'</p>'+(p.augment==='scanner'?'<p class="gold">분석 대상: '+esc(a.name)+(signalActive?' · 거래 보너스 대기':'')+'</p>':'')+(p.augment==='coupon'&&p.augmentDiscountCount>0&&Date.now()<(p.augmentDiscountUntil||0)?'<p class="gold">남은 할인 거래 '+p.augmentDiscountCount+'회</p>':(p.augment==='coupon'&&p.augmentDiscountCount>0?'<p class="muted">플래시 세일 시간이 끝났습니다.</p>':''))+(p.augment==='shield'&&p.augmentShield?'<p class="gold">보험 적용: '+esc(ASSETS.find(x=>x.id===p.augmentShield.asset)?.name||'자산')+' · 남은 갱신 '+p.augmentShield.ticks+'회 · 보상 한도 '+money(p.augmentShield.cap)+'</p>':'')+(p.augment==='dividend'&&p.dividendBoost>0?'<p class="gold">CEO 보너스 배당 '+p.dividendBoost+'회 남음</p>':'')+(p.augment==='manipulate'?'<div class="field"><label>조작 방향</label><select id="augmentDirection"><option value="up">가격 끌어올리기</option><option value="down">가격 끌어내리기</option></select><small class="muted">현재 선택 종목: '+esc(a.name)+'</small></div>':'')+'<button class="btn primary full" onclick="activateAugment()" '+(myTurn()&&augment&&!augmentWait?'':'disabled')+'>'+(augmentWait?'재사용까지 '+Math.ceil(augmentWait/1000)+'초':esc(augment?.button||'증강 사용'))+'</button><small class="muted">증강 재사용 대기시간: 90초</small></div>':'<div class="panel" style="margin-top:14px"><h3>증강 모드 OFF</h3></div>';
 const luckWait=Math.max(0,60000-(Date.now()-(p.luckAt||0)));
 const newsVisible=!!p.news&&Date.now()-(p.newsAt||0)<45000;
 const jobWait=Math.max(0,30000-(Date.now()-(p.jobAt||0)));
@@ -275,10 +275,13 @@ if(a.kind==='augmentUse'){
  if(p.augment==='manipulate'&&(!ASSETS.some(x=>x.id===a.asset)||!['up','down'].includes(a.direction)))return;
  p.augmentReadyAt=now;
  if(p.augment==='scanner'){
-  const f=state.forecast||makeForecast();
-  p.news={title:f.title,hint:f.hint,asset:f.asset,direction:f.direction};p.newsAt=now;
-  p.augmentSignal={asset:a.asset,direction:f.direction,until:now+120000};
-  state.log.unshift(p.name+' 미래 엿보기 · '+ASSETS.find(x=>x.id===a.asset).name+' 분석');
+  const asset=ASSETS.find(x=>x.id===a.asset),history=(state.history||[]).slice(-4);
+  const first=history[0]?.prices?.[a.asset]||state.prices[a.asset],current=state.prices[a.asset];
+  const trend=current>=first?'상승':'하락',direction=Math.random()<.72?trend:(trend==='상승'?'하락':'상승');
+  const hint=asset.name+' 최근 가격 흐름은 '+trend+' 방향입니다. 미래 엿보기는 다음 변동을 '+direction+' 방향으로 예상합니다.';
+  p.news={title:asset.name+' 미래 엿보기 신호',hint,asset:a.asset,direction};p.newsAt=now;
+  p.augmentSignal={asset:a.asset,direction,until:now+120000};
+  state.log.unshift(p.name+' 미래 엿보기 · '+asset.name+' '+direction+' 신호');
  }else if(p.augment==='coupon'){
   p.augmentDiscountCount=3;p.augmentDiscountUntil=now+180000;
   state.log.unshift(p.name+' 플래시 세일 시작 · 3회 매수 12% 할인');
