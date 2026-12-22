@@ -158,7 +158,7 @@ $('app').innerHTML=`<div style="display:flex;justify-content:space-between;gap:8
 if(typeof Peer==='undefined'){notify('PeerJS를 불러오지 못했습니다. 인터넷 연결을 확인해 주세요.');return;}
 let name=cleanName($('nickname').value,'방장'),code='';const chars='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';for(let i=0;i<7;i++)code+=chars[Math.floor(Math.random()*chars.length)];
 roomCode=code;role='host';myId='p1';screen='lobby';nextId=2;connections=new Map();clearMarketTimer();
-state={phase:'lobby',round:1,maxRounds:0,marketTick:0,startedAt:null,players:[player(myId,name)],prices:Object.fromEntries(ASSETS.map(a=>[a.id,a.price])),history:[{round:0,prices:Object.fromEntries(ASSETS.map(a=>[a.id,a.price]))}],event:{title:'시장 개장',desc:'친구들이 참가하기를 기다리는 중입니다.'},log:['방이 생성되었습니다.'],currentTurn:0,forecast:null};
+state={phase:'lobby',round:1,maxRounds:0,marketTick:0,startedAt:null,players:[player(myId,name)],prices:Object.fromEntries(ASSETS.map(a=>[a.id,a.price])),history:[{round:0,prices:Object.fromEntries(ASSETS.map(a=>[a.id,a.price]))}],event:{title:'시장 개장',desc:'친구들이 참가하기를 기다리는 중입니다.'},log:['방이 생성되었습니다.'],currentTurn:0,forecast:null,augmentMode:true};
 render();peer=new Peer('assetrace-'+code.toLowerCase(),{debug:1});peer.on('open',()=>{render();});peer.on('connection',conn=>incoming(conn));peer.on('error',e=>{notify('방 생성/연결 오류: '+e.type+'. 방을 나간 뒤 다시 만들어 주세요.');});
 }function joinRoom(){
 let name=cleanName($('joinname').value,'참가자'),code=$('joincode').value.trim().toUpperCase();
@@ -187,9 +187,24 @@ function startMarketTimer(){clearMarketTimer();marketTimer=setInterval(marketTic
 function start(){
 if(role!=='host'||state.players.filter(p=>p.online).length<2)return;
 state.phase='playing';state.round=1;state.marketTick=0;state.startedAt=Date.now();state.history=[{round:0,prices:{...state.prices}}];state.forecast=makeForecast();
-state.players.forEach(p=>{p.actions=0;p.news=null;p.newsAt=0;p.luckAt=0;});
+state.players.forEach(p=>{p.actions=0;p.news=null;p.newsAt=0;p.luckAt=0;if(state.augmentMode&&!p.augment)p.augment=AUGMENTS[Math.floor(Math.random()*AUGMENTS.length)].id;p.augmentReadyAt=0;p.augmentDiscount=false;p.augmentDiscountUntil=0;p.augmentShield=null;p.dividendBoost=0;p.marketManipulation=null;});
 state.currentTurn=0;state.event={title:'실시간 시장 개장',desc:'모든 플레이어가 지금부터 언제든 거래할 수 있습니다. 가격은 10초마다 갱신됩니다.'};state.log.unshift('실시간 시장 시작!');screen='game';broadcast();render();startMarketTimer();
-}function selectAsset(id){selected=id;render();}
+}function toggleAugmentMode(){
+if(role!=='host'||state?.phase!=='lobby')return;
+state.augmentMode=!state.augmentMode;
+if(!state.augmentMode)state.players.forEach(p=>{p.augment=null;p.augmentReadyAt=0;p.augmentDiscount=false;p.augmentShield=null;p.dividendBoost=0;p.marketManipulation=null;});
+state.log.unshift('증강 모드 '+(state.augmentMode?'활성화':'비활성화'));
+broadcast();render();
+}
+function pickAugment(){
+if(!state||state.phase!=='lobby'||!state.augmentMode)return;
+const choice=$('augmentChoice')?.value;
+if(!AUGMENTS.some(x=>x.id===choice))return;
+const a={kind:'augmentPick',augment:choice};
+if(role==='host')act(myId,a);else if(hostConn?.open)hostConn.send({type:'action',action:a});
+}
+function activateAugment(){sendAction({kind:'augmentUse',asset:selected,direction:$('augmentDirection')?.value||'up'});}
+function selectAsset(id){selected=id;render();}
 function setSide(s){side=s;render();}
 function marketAssets(){
  const list=[...ASSETS];
@@ -244,10 +259,41 @@ if(!confirm('실시간 시장을 종료하고 최종 순위를 확정할까요?'
 state.phase='finished';state.endedAt=Date.now();state.log.unshift('방장이 시장을 종료했습니다.');clearMarketTimer();broadcast();render();
 }
 function act(id,a){
-if(role!=='host'||state.phase!=='playing')return;
+if(role!=='host'||!state)return;
 let p=state.players.find(x=>x.id===id);if(!p||!p.online)return;
+if(a.kind==='augmentPick'&&state.phase==='lobby'&&state.augmentMode){const choice=AUGMENTS.find(x=>x.id===a.augment);if(!choice)return;p.augment=choice.id;state.log.unshift(p.name+' 증강 선택 · '+choice.name);broadcast();render();return;}
+if(state.phase!=='playing')return;
 if(a.kind==='surrender'){if(p.surrendered)return;p.surrendered=true;p.actions=2;state.log.unshift(p.name+' 항복');broadcast();render();return;}
 if(p.surrendered)return;
+if(a.kind==='augmentUse'){
+ if(!state.augmentMode||!p.augment)return;
+ const now=Date.now();if(now-(p.augmentReadyAt||0)<90000){if(id===myId)notify('증강 능력은 90초마다 사용할 수 있습니다.');return;}
+ if(p.augment==='dividend'&&!p.company){if(id===myId)notify('배당 증폭기는 회사를 설립한 뒤 사용할 수 있습니다.');return;}
+ if(p.augment==='shield'&&!ASSETS.some(x=>x.id===a.asset))return;
+ if(p.augment==='manipulate'&&(!ASSETS.some(x=>x.id===a.asset)||!['up','down'].includes(a.direction)))return;
+ p.augmentReadyAt=now;
+ if(p.augment==='scanner'){
+  const f=state.forecast||makeForecast();p.news={title:f.title,hint:f.hint,asset:f.asset,direction:f.direction};p.newsAt=now;
+  state.log.unshift(p.name+' 증강 사용 · 시장 스캐너');
+ }else if(p.augment==='coupon'){
+  p.augmentDiscount=true;p.augmentDiscountUntil=now+180000;
+  state.log.unshift(p.name+' 증강 사용 · 다음 매수 15% 할인 준비');
+ }else if(p.augment==='shield'){
+  p.augmentShield={asset:a.asset,ticks:3};
+  state.log.unshift(p.name+' 증강 사용 · '+ASSETS.find(x=>x.id===a.asset).name+' 가격 방패 가동');
+ }else if(p.augment==='dividend'){
+  p.dividendBoost=3;state.log.unshift(p.name+' 증강 사용 · 배당 증폭 3회');
+ }else if(p.augment==='lucky'){
+  const rewards=[1500,2000,2500,3000,4000],reward=rewards[Math.floor(Math.random()*rewards.length)];p.cash+=reward;
+  state.log.unshift(p.name+' 럭키 드론 보급금 +'+money(reward));
+ }else if(p.augment==='manipulate'){
+  p.marketManipulation={asset:a.asset,direction:a.direction,ticks:2};
+  const assetName=ASSETS.find(x=>x.id===a.asset).name;
+  state.event={title:'시장 이상 거래 감지',desc:p.name+'의 주가 조작 증강이 '+assetName+' 종목에 적용되었습니다. 다음 2회 갱신 동안 '+(a.direction==='up'?'상승':'하락')+' 압력이 추가됩니다.'};
+  state.log.unshift(p.name+' 주가 조작 · '+assetName+' '+(a.direction==='up'?'상승':'하락')+' 방향');
+ }
+ broadcast();render();return;
+}
 if(a.kind==='job'){
  const now=Date.now();if(now-(p.jobAt||0)<30000){if(id===myId)notify('알바는 30초마다 한 번 할 수 있습니다.');return;}
  const jobs={store:{name:'편의점 정리',pay:500},cafe:{name:'카페 보조',pay:650},library:{name:'도서관 정리',pay:700},tutor:{name:'학습 도우미',pay:850}};
@@ -282,8 +328,9 @@ if(a.kind==='loan'){
  const asset=ASSETS.find(x=>x.id===a.asset);if(!asset)return;
  const price=state.prices[asset.id],q=Math.max(1,Math.min(100,Math.floor(Number(a.qty)||1)));
  if(a.side==='buy'){
-  const possible=Math.floor(p.cash/price);if(possible<1){if(id===myId)notify('현금이 부족합니다.');return;}
-  const amount=Math.min(q,possible);p.cash-=amount*price;p.holdings[asset.id]=(p.holdings[asset.id]||0)+amount;state.log.unshift(p.name+' '+asset.name+' '+amount+'개 매수');
+  const discount=!!p.augmentDiscount&&Date.now()<(p.augmentDiscountUntil||0),unitPrice=Math.max(1,Math.round(price*(discount ? 0.85 : 1)));
+  const possible=Math.floor(p.cash/unitPrice);if(possible<1){if(id===myId)notify('현금이 부족합니다.');return;}
+  const amount=Math.min(q,possible);p.cash-=amount*unitPrice;p.holdings[asset.id]=(p.holdings[asset.id]||0)+amount;if(discount)p.augmentDiscount=false;state.log.unshift(p.name+' '+asset.name+' '+amount+'개 매수'+(discount?' · 15% 할인':''));
  }else{
   const possible=p.holdings[asset.id]||0;if(possible<1){if(id===myId)notify('매도할 자산이 없습니다.');return;}
   const amount=Math.min(q,possible);p.cash+=amount*price;p.holdings[asset.id]-=amount;state.log.unshift(p.name+' '+asset.name+' '+amount+'개 매도');
@@ -309,14 +356,32 @@ for(const asset of ASSETS){
  change=Math.max(-.035,Math.min(.035,change));
  state.prices[asset.id]=Math.max(100,Math.round(current*(1+change)));
 }
+for(const p of state.players){
+ const manipulation=p.marketManipulation;
+ if(manipulation&&manipulation.ticks>0){
+  const current=state.prices[manipulation.asset];
+  if(Number.isFinite(current)){
+   const effect=manipulation.direction==='up'?0.02:-0.02;
+   state.prices[manipulation.asset]=Math.max(100,Math.round(current*(1+effect)));
+  }
+  manipulation.ticks--;
+  if(manipulation.ticks<=0){state.log.unshift(p.name+'의 주가 조작 효과 종료');p.marketManipulation=null;}
+ }
+ const shield=p.augmentShield;
+ if(shield&&shield.ticks>0){
+  const before=oldPrices[shield.asset]||0,after=state.prices[shield.asset]||before,owned=p.holdings[shield.asset]||0;
+  if(after<before&&owned>0){const compensation=Math.min(2500,Math.round((before-after)*owned*.45));if(compensation>0){p.cash+=compensation;state.log.unshift(p.name+' 가격 방패 보상 +'+money(compensation));}}
+  shield.ticks--;if(shield.ticks<=0)p.augmentShield=null;
+ }
+}
 if(isEvent)state.forecast=makeForecast();
 if(state.marketTick%6===0){
  for(const p of state.players){
   const debt=p.loan||0;if(debt>0){const interest=Math.ceil(debt*.01);p.loan=debt+interest;state.log.unshift(p.name+' 대출 이자 '+money(interest)+' 발생');}
-  if(p.company){const sector=p.company.sector,sectorChange=state.prices[sector]/Math.max(1,oldPrices[sector])-1;p.company.value=Math.max(5000,Math.round(p.company.value*(1+Math.max(-.03,Math.min(.03,sectorChange*.75)))));const dividend=Math.max(150,Math.round(p.company.value*.0125));p.cash+=dividend;state.log.unshift(p.company.name+' 배당금 +'+money(dividend));}
+  if(p.company){const sector=p.company.sector,sectorChange=state.prices[sector]/Math.max(1,oldPrices[sector])-1;p.company.value=Math.max(5000,Math.round(p.company.value*(1+Math.max(-.03,Math.min(.03,sectorChange*.75)))));let dividend=Math.max(150,Math.round(p.company.value*.0125));if(p.dividendBoost>0){dividend=Math.round(dividend*1.6);p.dividendBoost--;}p.cash+=dividend;state.log.unshift(p.company.name+' 배당금 +'+money(dividend));}
  }
 }
-if(state.marketTick%2===0){state.history=state.history||[];state.history.push({round:state.marketTick,prices:{...state.prices}});if(state.history.length>80)state.history=state.history.slice(-80);}
+state.history=state.history||[];state.history.push({round:state.marketTick,prices:{...state.prices}});if(state.history.length>120)state.history=state.history.slice(-120);
 state.log=state.log.slice(0,80);broadcast();render();
 }
 function luckBonus(){sendAction({kind:'luck'});}
