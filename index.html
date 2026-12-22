@@ -85,7 +85,7 @@ $('status').textContent=role==='host'?'방장 연결됨':role==='client'?(joinCo
 if(screen==='home')home();
 else if(screen==='connecting'){$('app').innerHTML=`<div class="panel"><h2>방에 연결하는 중...</h2><p class="muted">방장에게 연결하고 있습니다. 최대 15초 정도 걸릴 수 있습니다.</p><button class="btn danger" onclick="leave()">취소</button></div>`;}
 else if(screen==='lobby')lobby();
-else if(screen==='game')game();
+else if(screen==='game'){game();if(marketSearch)setMarketSearch(marketSearch);}
 else if(screen==='updates')updates();
 }
 function showUpdates(){screen='updates';render();}
